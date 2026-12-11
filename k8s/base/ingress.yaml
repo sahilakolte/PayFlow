@@ -1,0 +1,42 @@
+# add "<minikube ip> payflow.local" to /etc/hosts
+# /internal and the ledger are not exposed here on purpose
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: payflow
+  namespace: payflow
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: payflow.local
+      http:
+        paths:
+          - path: /v1/webhook_attempts
+            pathType: Prefix
+            backend:
+              service:
+                name: webhook-dispatcher
+                port:
+                  number: 80
+          - path: /mock-merchant
+            pathType: Prefix
+            backend:
+              service:
+                name: webhook-dispatcher
+                port:
+                  number: 80
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: payments-api
+                port:
+                  number: 80
+          - path: /version
+            pathType: Exact
+            backend:
+              service:
+                name: payments-api
+                port:
+                  number: 80
+          # merchant-dashboard (react) is added by the dashboard manifests

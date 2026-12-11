@@ -1,0 +1,141 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api
+  namespace: payflow
+  labels:
+    app: payments-api
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: payments-api
+  # zero downtime: a new pod has to be ready before an old one is removed
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: payments-api
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/agent-pre-populate-only: "true"
+        vault.hashicorp.com/role: "payflow"
+        vault.hashicorp.com/agent-inject-secret-payments.properties: "secret/data/payflow/db"
+        vault.hashicorp.com/agent-inject-template-payments.properties: |
+          {{- with secret "secret/data/payflow/db" }}
+          spring.datasource.username={{ .Data.data.username }}
+          spring.datasource.password={{ .Data.data.password }}
+          {{- end }}
+          {{- with secret "secret/data/payflow/rabbitmq" }}
+          spring.rabbitmq.username={{ .Data.data.username }}
+          spring.rabbitmq.password={{ .Data.data.password }}
+          {{- end }}
+          {{- with secret "secret/data/payflow/merchant" }}
+          payflow.seed.api-key={{ .Data.data.api_key }}
+          {{- end }}
+    spec:
+      serviceAccountName: payflow-app
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: payments-api
+          image: sahilakolte/payflow-payments-api:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/payments
+            - name: REDIS_HOST
+              value: redis
+            - name: RABBIT_HOST
+              value: rabbitmq
+            - name: LEDGER_URL
+              value: http://ledger-service
+            - name: RISK_ENABLED
+              value: "false"
+            - name: RISK_URL
+              value: http://risk-service
+            - name: MERCHANT_WEBHOOK_URL
+              value: http://webhook-dispatcher/mock-merchant/webhooks
+            - name: CORS_ORIGINS
+              value: http://payflow.local
+            - name: JAVA_OPTS
+              value: "-XX:MaxRAMPercentage=75 -XX:TieredStopAtLevel=1"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 10
+          lifecycle:
+            # give the service time to stop sending us traffic before spring shuts down
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 8"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments-api
+  namespace: payflow
+spec:
+  selector:
+    app: payments-api
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: payments-api
+  namespace: payflow
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: payments-api
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: payments-api
+  namespace: payflow
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: payments-api

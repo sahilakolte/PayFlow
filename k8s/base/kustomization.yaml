@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - postgres.yaml
+  - redis.yaml
+  - rabbitmq.yaml
+  - ledger-service.yaml
+  - payments-api.yaml
+  - webhook-dispatcher.yaml
+  - ingress.yaml
+# ansible replaces newTag with the git sha on deploy
+images:
+  - name: sahilakolte/payflow-payments-api
+    newTag: latest
+  - name: sahilakolte/payflow-ledger-service
+    newTag: latest
+  - name: sahilakolte/payflow-webhook-dispatcher
+    newTag: latest
