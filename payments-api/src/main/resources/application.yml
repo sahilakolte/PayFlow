@@ -1,0 +1,65 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: payments-api
+  config:
+    # vault agent writes secrets here in k8s
+    import: optional:file:${SECRETS_FILE:/vault/secrets/payments.properties}
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/payments}
+    username: ${DB_USER:payflow}
+    password: ${DB_PASSWORD:payflow}
+    hikari:
+      maximum-pool-size: 10
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    username: ${RABBIT_USER:guest}
+    password: ${RABBIT_PASSWORD:guest}
+    publisher-confirm-type: simple
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    version: ${APP_VERSION:dev}
+
+payflow:
+  ledger-url: ${LEDGER_URL:http://localhost:8081}
+  risk:
+    enabled: ${RISK_ENABLED:false}
+    url: ${RISK_URL:http://localhost:5000}
+  rate-limit-per-minute: ${RATE_LIMIT_PER_MIN:1200}
+  fee-percent-bps: 290
+  fee-fixed: 30
+  cors-origins: ${CORS_ORIGINS:http://localhost:3000}
+  seed:
+    api-key: ${MERCHANT_API_KEY:sk_test_demo_key}
+    webhook-url: ${MERCHANT_WEBHOOK_URL:http://localhost:8082/mock-merchant/webhooks}
