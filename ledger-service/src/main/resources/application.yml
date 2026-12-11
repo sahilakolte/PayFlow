@@ -1,0 +1,36 @@
+server:
+  port: 8081
+  shutdown: graceful
+
+spring:
+  application:
+    name: ledger-service
+  config:
+    import: optional:file:${SECRETS_FILE:/vault/secrets/ledger.properties}
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ledger}
+    username: ${DB_USER:payflow}
+    password: ${DB_PASSWORD:payflow}
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+info:
+  app:
+    version: ${APP_VERSION:dev}
+
+ledger:
+  # accounts where debit increases the balance, everything else is credit normal
+  asset-accounts: platform:card_receivable
