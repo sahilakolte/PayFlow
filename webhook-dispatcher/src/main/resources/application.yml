@@ -1,0 +1,48 @@
+server:
+  port: 8082
+  shutdown: graceful
+
+spring:
+  application:
+    name: webhook-dispatcher
+  config:
+    import: optional:file:${SECRETS_FILE:/vault/secrets/webhooks.properties}
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/webhooks}
+    username: ${DB_USER:payflow}
+    password: ${DB_PASSWORD:payflow}
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    username: ${RABBIT_USER:guest}
+    password: ${RABBIT_PASSWORD:guest}
+    listener:
+      simple:
+        concurrency: 3
+        max-concurrency: 10
+        prefetch: 10
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+info:
+  app:
+    version: ${APP_VERSION:dev}
+
+webhooks:
+  signing-secret: ${WEBHOOK_SIGNING_SECRET:whsec_dev_only}
+  max-attempts: ${WEBHOOK_MAX_ATTEMPTS:6}
+  base-delay-ms: ${WEBHOOK_BASE_DELAY_MS:2000}
+  timeout-ms: 5000
+  cors-origins: ${CORS_ORIGINS:http://localhost:3000}
