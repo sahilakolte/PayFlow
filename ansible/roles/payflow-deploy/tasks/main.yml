@@ -1,0 +1,57 @@
+# copies the base manifests to a temp folder, sets the image tag and applies them
+- name: Temp folder for this release
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: payflow
+  register: release_dir
+
+- name: Copy manifests
+  ansible.builtin.copy:
+    src: "{{ k8s_dir }}/"
+    dest: "{{ release_dir.path }}/"
+    mode: "0644"
+
+- name: Set image tag to {{ image_tag }}
+  ansible.builtin.replace:
+    path: "{{ release_dir.path }}/kustomization.yaml"
+    regexp: 'newTag: .*'
+    replace: "newTag: \"{{ image_tag }}\""
+
+- name: Set payments-api hpa limits for {{ env_name }}
+  ansible.builtin.replace:
+    path: "{{ release_dir.path }}/payments-api.yaml"
+    regexp: '{{ item.key }}: \d+'
+    replace: '{{ item.key }}: {{ item.value }}'
+  loop:
+    - { key: minReplicas, value: "{{ payments_replicas_min }}" }
+    - { key: maxReplicas, value: "{{ payments_replicas_max }}" }
+
+- name: Apply manifests
+  ansible.builtin.command: kubectl apply -k {{ release_dir.path }}
+  register: apply_out
+  changed_when: "'configured' in apply_out.stdout or 'created' in apply_out.stdout"
+
+- name: Wait for infra
+  ansible.builtin.command: kubectl -n {{ k8s_namespace }} rollout status {{ item }} --timeout={{ rollout_timeout }}
+  loop:
+    - statefulset/postgres
+    - deployment/redis
+    - statefulset/rabbitmq
+  changed_when: false
+
+- name: Wait for rolling update of each service
+  ansible.builtin.command: kubectl -n {{ k8s_namespace }} rollout status deployment/{{ item }} --timeout={{ rollout_timeout }}
+  loop: "{{ app_deployments }}"
+  changed_when: false
+
+- name: Note the change cause so rollout history is readable
+  ansible.builtin.command: >
+    kubectl -n {{ k8s_namespace }} annotate deployment/{{ item }}
+    kubernetes.io/change-cause="deploy {{ image_tag }}" --overwrite
+  loop: "{{ app_deployments }}"
+  changed_when: false
+
+- name: Clean up temp folder
+  ansible.builtin.file:
+    path: "{{ release_dir.path }}"
+    state: absent

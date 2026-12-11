@@ -41,6 +41,8 @@ spec:
     spec:
       serviceAccountName: payflow-app
       terminationGracePeriodSeconds: 45
+      # otherwise k8s adds REDIS_PORT=tcp://... env vars that clash with our config
+      enableServiceLinks: false
       containers:
         - name: payments-api
           image: sahilakolte/payflow-payments-api:latest
@@ -63,6 +65,9 @@ spec:
               value: http://webhook-dispatcher/mock-merchant/webhooks
             - name: CORS_ORIGINS
               value: http://payflow.local
+            # high enough for the k6 load test that drives the HPA
+            - name: RATE_LIMIT_PER_MIN
+              value: "6000"
             - name: JAVA_OPTS
               value: "-XX:MaxRAMPercentage=75 -XX:TieredStopAtLevel=1"
           resources:

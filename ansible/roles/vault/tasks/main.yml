@@ -1,0 +1,115 @@
+# vault runs inside minikube with the agent injector, so pods get their
+# secrets from vault and nothing is stored in k8s secrets or in git.
+# NOTE: dev mode keeps data in memory, if the vault pod restarts run this role again.
+
+- name: Add hashicorp helm repo
+  ansible.builtin.command: helm repo add hashicorp https://helm.releases.hashicorp.com --force-update
+  changed_when: false
+
+- name: Install vault with the agent injector
+  ansible.builtin.command: >
+    helm upgrade --install vault hashicorp/vault
+    --namespace {{ vault_namespace }} --create-namespace
+    --version {{ vault_chart_version }}
+    --set server.dev.enabled=true
+    --set server.dev.devRootToken={{ vault_root_token }}
+    --set injector.enabled=true
+    --set ui.enabled=true
+    --set server.service.type=NodePort
+    --set server.service.nodePort={{ vault_node_port }}
+    --wait --timeout 5m
+  no_log: true
+
+- name: Wait for vault-0
+  ansible.builtin.command: kubectl -n {{ vault_namespace }} wait --for=condition=Ready pod/vault-0 --timeout=180s
+  changed_when: false
+
+- name: Write vault policies
+  ansible.builtin.shell: |
+    kubectl -n {{ vault_namespace }} exec -i vault-0 -- sh -c 'VAULT_TOKEN={{ vault_root_token }} vault policy write {{ item.name }} -' <<'HCL'
+    {{ item.hcl }}
+    HCL
+  loop:
+    - name: payflow-app
+      hcl: |
+        path "secret/data/payflow/*" { capabilities = ["read"] }
+    - name: jenkins
+      hcl: |
+        path "secret/data/payflow/jenkins" { capabilities = ["read"] }
+        path "secret/data/payflow/merchant" { capabilities = ["read"] }
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: false
+  no_log: true
+
+- name: Enable kubernetes and approle auth
+  ansible.builtin.command: >
+    kubectl -n {{ vault_namespace }} exec vault-0 -- sh -c
+    'VAULT_TOKEN={{ vault_root_token }} vault auth enable {{ item }}'
+  loop:
+    - kubernetes
+    - approle
+  register: auth_enable
+  changed_when: auth_enable.rc == 0
+  failed_when: auth_enable.rc != 0 and 'already in use' not in auth_enable.stderr
+  no_log: true
+
+- name: Configure kubernetes auth and the payflow role
+  ansible.builtin.command: >
+    kubectl -n {{ vault_namespace }} exec vault-0 -- sh -c
+    'export VAULT_TOKEN={{ vault_root_token }} &&
+    vault write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc:443 &&
+    vault write auth/kubernetes/role/payflow
+    bound_service_account_names=payflow-app
+    bound_service_account_namespaces={{ k8s_namespace }}
+    policies=payflow-app ttl=24h'
+  changed_when: false
+  no_log: true
+
+- name: Store payflow secrets
+  ansible.builtin.command: >
+    kubectl -n {{ vault_namespace }} exec vault-0 -- sh -c
+    'VAULT_TOKEN={{ vault_root_token }} vault kv put secret/payflow/{{ item.path }} {{ item.data }}'
+  loop:
+    - path: db
+      data: "username=payflow password={{ db_password }}"
+    - path: rabbitmq
+      data: "username=payflow password={{ rabbit_password }}"
+    - path: merchant
+      data: "api_key={{ merchant_api_key }}"
+    - path: webhooks
+      data: "signing_secret={{ webhook_signing_secret }}"
+    - path: jenkins
+      data: "dockerhub_user={{ dockerhub_user }} dockerhub_token={{ dockerhub_token }}"
+  loop_control:
+    label: "{{ item.path }}"
+  changed_when: false
+  no_log: true
+
+- name: Create approle for jenkins
+  ansible.builtin.command: >
+    kubectl -n {{ vault_namespace }} exec vault-0 -- sh -c
+    'export VAULT_TOKEN={{ vault_root_token }} &&
+    vault write auth/approle/role/jenkins token_policies=jenkins token_ttl=1h token_max_ttl=4h >/dev/null &&
+    echo role_id=$(vault read -field=role_id auth/approle/role/jenkins/role-id) &&
+    echo secret_id=$(vault write -f -field=secret_id auth/approle/role/jenkins/secret-id)'
+  register: approle
+  changed_when: false
+  no_log: true
+
+- name: Folder for the approle file
+  ansible.builtin.file:
+    path: "{{ jenkins_approle_file | dirname }}"
+    state: directory
+    mode: "0700"
+
+- name: Save jenkins approle ids (not in git)
+  ansible.builtin.copy:
+    content: "{{ approle.stdout }}\nvault_url=http://{{ ansible_default_ipv4.address | default('localhost') }}:{{ vault_node_port }}\n"
+    dest: "{{ jenkins_approle_file }}"
+    mode: "0600"
+  no_log: true
+
+- name: Vault is ready
+  ansible.builtin.debug:
+    msg: "Vault UI on minikube node port {{ vault_node_port }}, jenkins approle saved to {{ jenkins_approle_file }}"

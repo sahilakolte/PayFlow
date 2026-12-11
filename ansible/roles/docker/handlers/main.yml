@@ -1,0 +1,7 @@
+- name: restart jenkins
+  ansible.builtin.service:
+    name: jenkins
+    state: restarted
+  become: true
+  tags: [sudo]
+  failed_when: false

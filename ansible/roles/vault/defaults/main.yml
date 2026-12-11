@@ -1,0 +1,4 @@
+vault_namespace: vault
+vault_chart_version: 0.29.1
+# written once by this role, copy into the jenkins "Vault App Role" credential
+jenkins_approle_file: "{{ ansible_env.HOME }}/.payflow/jenkins-approle.txt"

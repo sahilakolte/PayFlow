@@ -1,0 +1,9 @@
+# provision the machine: ansible-playbook site.yml -K -e @secrets.yml --ask-vault-pass
+- name: Provision PayFlow host
+  hosts: payflow
+  roles:
+    - common
+    - docker
+    - k8s
+    - vault
+    - elk

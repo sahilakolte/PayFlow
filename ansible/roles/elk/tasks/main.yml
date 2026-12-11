@@ -1,0 +1,17 @@
+# the elk / filebeat manifests and kibana dashboards are done by my teammate
+# in k8s/elk, this role just applies them if they are there
+- name: Check for elk manifests
+  ansible.builtin.stat:
+    path: "{{ elk_manifests }}"
+  register: elk_dir
+
+- name: Apply elk stack
+  ansible.builtin.command: kubectl apply -f {{ elk_manifests }} --recursive
+  register: elk_apply
+  changed_when: "'created' in elk_apply.stdout or 'configured' in elk_apply.stdout"
+  when: elk_dir.stat.exists
+
+- name: Skip message
+  ansible.builtin.debug:
+    msg: "k8s/elk not found yet, skipping ELK"
+  when: not elk_dir.stat.exists

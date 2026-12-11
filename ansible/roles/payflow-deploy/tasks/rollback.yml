@@ -1,0 +1,20 @@
+# go back to the previous replicaset of every service
+- name: Roll back deployments
+  ansible.builtin.command: kubectl -n {{ k8s_namespace }} rollout undo deployment/{{ item }}
+  loop: "{{ app_deployments }}"
+
+- name: Wait for the rollback to finish
+  ansible.builtin.command: kubectl -n {{ k8s_namespace }} rollout status deployment/{{ item }} --timeout={{ rollout_timeout }}
+  loop: "{{ app_deployments }}"
+  changed_when: false
+
+- name: Show what is running now
+  ansible.builtin.command: >
+    kubectl -n {{ k8s_namespace }} get deployments
+    -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image
+  register: images
+  changed_when: false
+
+- name: Images after rollback
+  ansible.builtin.debug:
+    var: images.stdout_lines

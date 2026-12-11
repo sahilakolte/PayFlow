@@ -1,0 +1,1 @@
+elk_manifests: "{{ playbook_dir }}/../k8s/elk"
