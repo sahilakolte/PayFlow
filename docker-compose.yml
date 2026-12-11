@@ -1,0 +1,108 @@
+# local stack, also used by jenkins for the integration test
+# host ports are 9080-9082 because jenkins already sits on 8080
+# usage: cp .env.example .env && docker compose up -d --build
+
+x-java-env: &java-env
+  DB_USER: ${DB_USER:-payflow}
+  DB_PASSWORD: ${DB_PASSWORD:-payflow}
+  RABBIT_HOST: rabbitmq
+  RABBIT_USER: ${RABBIT_USER:-payflow}
+  RABBIT_PASSWORD: ${RABBIT_PASSWORD:-payflow}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-payflow}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-payflow}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-payflow}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBIT_USER:-payflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-payflow}
+    ports:
+      - "${RABBIT_UI_PORT:-15673}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10
+
+  ledger-service:
+    image: ${DOCKERHUB_USER:-sahilakolte}/payflow-ledger-service:${TAG:-latest}
+    build:
+      context: ./ledger-service
+      args:
+        APP_VERSION: ${TAG:-dev}
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://postgres:5432/ledger
+    ports:
+      - "${LEDGER_PORT:-9081}:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  payments-api:
+    image: ${DOCKERHUB_USER:-sahilakolte}/payflow-payments-api:${TAG:-latest}
+    build:
+      context: ./payments-api
+      args:
+        APP_VERSION: ${TAG:-dev}
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://postgres:5432/payments
+      REDIS_HOST: redis
+      LEDGER_URL: http://ledger-service:8081
+      RISK_ENABLED: ${RISK_ENABLED:-false}
+      RISK_URL: http://risk-service:5000
+      MERCHANT_API_KEY: ${MERCHANT_API_KEY:-sk_test_demo_key}
+      MERCHANT_WEBHOOK_URL: http://webhook-dispatcher:8082/mock-merchant/webhooks
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    ports:
+      - "${PAYMENTS_PORT:-9080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      ledger-service:
+        condition: service_healthy
+
+  webhook-dispatcher:
+    image: ${DOCKERHUB_USER:-sahilakolte}/payflow-webhook-dispatcher:${TAG:-latest}
+    build:
+      context: ./webhook-dispatcher
+      args:
+        APP_VERSION: ${TAG:-dev}
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://postgres:5432/webhooks
+      WEBHOOK_SIGNING_SECRET: ${WEBHOOK_SIGNING_SECRET:-whsec_dev_only}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    ports:
+      - "${WEBHOOKS_PORT:-9082}:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  pgdata:
