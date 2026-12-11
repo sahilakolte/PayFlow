@@ -1,0 +1,26 @@
+- name: Install docker
+  ansible.builtin.apt:
+    name:
+      - docker.io
+      - docker-compose-v2
+    state: present
+  become: true
+  tags: [sudo]
+
+- name: Start docker
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+  become: true
+  tags: [sudo]
+
+- name: Let the current user and jenkins use docker
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  loop: "{{ docker_users }}"
+  become: true
+  tags: [sudo]
+  notify: restart jenkins

@@ -1,0 +1,111 @@
+- name: Check for kubectl
+  ansible.builtin.command: which kubectl
+  register: kubectl_check
+  changed_when: false
+  failed_when: false
+
+- name: Download kubectl
+  ansible.builtin.get_url:
+    url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl"
+    dest: "{{ bin_dir }}/kubectl"
+    mode: "0755"
+  when: kubectl_check.rc != 0
+
+- name: Check for minikube
+  ansible.builtin.command: which minikube
+  register: minikube_check
+  changed_when: false
+  failed_when: false
+
+- name: Download minikube
+  ansible.builtin.get_url:
+    url: https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+    dest: "{{ bin_dir }}/minikube"
+    mode: "0755"
+  when: minikube_check.rc != 0
+
+- name: Check for helm
+  ansible.builtin.command: which helm
+  register: helm_check
+  changed_when: false
+  failed_when: false
+  environment:
+    PATH: "{{ bin_dir }}:{{ ansible_env.PATH }}"
+
+- name: Install helm
+  when: helm_check.rc != 0
+  block:
+    - name: Download helm
+      ansible.builtin.unarchive:
+        src: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+        dest: /tmp
+        remote_src: true
+    - name: Copy helm binary
+      ansible.builtin.copy:
+        src: /tmp/linux-amd64/helm
+        dest: "{{ bin_dir }}/helm"
+        mode: "0755"
+        remote_src: true
+
+- name: Is minikube running
+  ansible.builtin.command: minikube status --format={{ '{{.APIServer}}' }}
+  register: mk_status
+  changed_when: false
+  failed_when: false
+
+- name: Start minikube
+  ansible.builtin.command: >
+    minikube start --driver=docker --cpus={{ minikube_cpus }} --memory={{ minikube_memory }}
+  when: "'Running' not in mk_status.stdout"
+
+- name: Enable ingress and metrics-server (metrics are needed for the HPA)
+  ansible.builtin.command: minikube addons enable {{ item }}
+  loop:
+    - ingress
+    - metrics-server
+  register: addon
+  changed_when: "'enabled' in addon.stdout"
+
+- name: Create namespace
+  ansible.builtin.shell: kubectl create namespace {{ k8s_namespace }} --dry-run=client -o yaml | kubectl apply -f -
+  register: ns
+  changed_when: "'created' in ns.stdout"
+
+- name: Get minikube ip
+  ansible.builtin.command: minikube ip
+  register: mk_ip
+  changed_when: false
+
+- name: Add payflow.local to /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: 'payflow\.local$'
+    line: "{{ mk_ip.stdout }} payflow.local"
+  become: true
+  tags: [sudo]
+
+# jenkins runs as its own user, give it a kubeconfig with the certs inlined
+- name: Export a flat kubeconfig
+  ansible.builtin.command: kubectl config view --flatten --minify --context minikube
+  register: flat_kubeconfig
+  changed_when: false
+
+- name: Kube dir for jenkins
+  ansible.builtin.file:
+    path: "{{ jenkins_home }}/.kube"
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0700"
+  become: true
+  tags: [sudo]
+
+- name: Kubeconfig for jenkins
+  ansible.builtin.copy:
+    content: "{{ flat_kubeconfig.stdout }}"
+    dest: "{{ jenkins_home }}/.kube/config"
+    owner: jenkins
+    group: jenkins
+    mode: "0600"
+  become: true
+  tags: [sudo]

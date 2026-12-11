@@ -1,0 +1,8 @@
+env_name: prod
+k8s_namespace: payflow
+minikube_cpus: 4
+minikube_memory: 8192
+dockerhub_user: sahilakolte
+vault_node_port: 30820
+payments_replicas_min: 2
+payments_replicas_max: 8

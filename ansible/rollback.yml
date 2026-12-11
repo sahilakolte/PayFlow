@@ -1,0 +1,8 @@
+# called by jenkins when the ledger gate fails
+- name: Roll back PayFlow to the previous release
+  hosts: payflow
+  tasks:
+    - name: Roll back
+      ansible.builtin.include_role:
+        name: payflow-deploy
+        tasks_from: rollback

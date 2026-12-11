@@ -1,0 +1,5 @@
+# deploy a release: ansible-playbook deploy.yml -e image_tag=<git sha>
+- name: Deploy PayFlow release
+  hosts: payflow
+  roles:
+    - payflow-deploy
