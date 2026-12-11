@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webhook-dispatcher
+  namespace: payflow
+  labels:
+    app: webhook-dispatcher
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: webhook-dispatcher
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: webhook-dispatcher
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/agent-pre-populate-only: "true"
+        vault.hashicorp.com/role: "payflow"
+        vault.hashicorp.com/agent-inject-secret-webhooks.properties: "secret/data/payflow/webhooks"
+        vault.hashicorp.com/agent-inject-template-webhooks.properties: |
+          {{- with secret "secret/data/payflow/db" }}
+          spring.datasource.username={{ .Data.data.username }}
+          spring.datasource.password={{ .Data.data.password }}
+          {{- end }}
+          {{- with secret "secret/data/payflow/rabbitmq" }}
+          spring.rabbitmq.username={{ .Data.data.username }}
+          spring.rabbitmq.password={{ .Data.data.password }}
+          {{- end }}
+          {{- with secret "secret/data/payflow/webhooks" }}
+          webhooks.signing-secret={{ .Data.data.signing_secret }}
+          {{- end }}
+    spec:
+      serviceAccountName: payflow-app
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: webhook-dispatcher
+          image: sahilakolte/payflow-webhook-dispatcher:latest
+          ports:
+            - containerPort: 8082
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/webhooks
+            - name: RABBIT_HOST
+              value: rabbitmq
+            - name: CORS_ORIGINS
+              value: http://payflow.local
+            - name: JAVA_OPTS
+              value: "-XX:MaxRAMPercentage=75 -XX:TieredStopAtLevel=1"
+          resources:
+            requests:
+              cpu: 150m
+              memory: 320Mi
+            limits:
+              cpu: "1"
+              memory: 640Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8082
+            periodSeconds: 5
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8082
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8082
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 8"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webhook-dispatcher
+  namespace: payflow
+spec:
+  selector:
+    app: webhook-dispatcher
+  ports:
+    - port: 80
+      targetPort: 8082
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: webhook-dispatcher
+  namespace: payflow
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: webhook-dispatcher

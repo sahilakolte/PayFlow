@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger-service
+  namespace: payflow
+  labels:
+    app: ledger-service
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: ledger-service
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: ledger-service
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/agent-pre-populate-only: "true"
+        vault.hashicorp.com/role: "payflow"
+        vault.hashicorp.com/agent-inject-secret-ledger.properties: "secret/data/payflow/db"
+        vault.hashicorp.com/agent-inject-template-ledger.properties: |
+          {{- with secret "secret/data/payflow/db" }}
+          spring.datasource.username={{ .Data.data.username }}
+          spring.datasource.password={{ .Data.data.password }}
+          {{- end }}
+    spec:
+      serviceAccountName: payflow-app
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: ledger-service
+          image: sahilakolte/payflow-ledger-service:latest
+          ports:
+            - containerPort: 8081
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/ledger
+            - name: JAVA_OPTS
+              value: "-XX:MaxRAMPercentage=75 -XX:TieredStopAtLevel=1"
+          resources:
+            requests:
+              cpu: 150m
+              memory: 320Mi
+            limits:
+              cpu: "1"
+              memory: 640Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8081
+            periodSeconds: 5
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8081
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8081
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 8"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledger-service
+  namespace: payflow
+spec:
+  selector:
+    app: ledger-service
+  ports:
+    - port: 80
+      targetPort: 8081
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ledger-service
+  namespace: payflow
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: ledger-service
