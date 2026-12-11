@@ -1,0 +1,14 @@
+<configuration>
+    <!-- json logs to stdout so filebeat can pick them up -->
+    <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>{"service":"payments-api"}</customFields>
+        </encoder>
+    </appender>
+
+    <logger name="com.payflow" level="INFO"/>
+
+    <root level="INFO">
+        <appender-ref ref="JSON"/>
+    </root>
+</configuration>
