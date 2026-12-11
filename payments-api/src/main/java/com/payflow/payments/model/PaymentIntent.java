@@ -51,7 +51,7 @@ public class PaymentIntent {
     @Column(name = "idempotency_key")
     private String idempotencyKey;
     @Version
-    private int version;
+    private Integer version;
     @Column(name = "created_at")
     private OffsetDateTime createdAt = OffsetDateTime.now();
     @Column(name = "updated_at")

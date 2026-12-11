@@ -104,6 +104,7 @@ public class PaymentService {
             doCapture(m, p, p.getAmount());
         } else {
             p.setStatus(PaymentIntent.REQUIRES_CAPTURE);
+            payments.save(p);
             event(m, "payment_intent.amount_capturable_updated", Views.PaymentView.of(p));
         }
     }
