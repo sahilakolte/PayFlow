@@ -40,6 +40,8 @@ spec:
     spec:
       serviceAccountName: payflow-app
       terminationGracePeriodSeconds: 45
+      # otherwise k8s adds REDIS_PORT=tcp://... env vars that clash with our config
+      enableServiceLinks: false
       containers:
         - name: webhook-dispatcher
           image: sahilakolte/payflow-webhook-dispatcher:latest
