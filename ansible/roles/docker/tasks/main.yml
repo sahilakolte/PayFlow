@@ -1,3 +1,11 @@
+- name: Check if docker is already installed
+  ansible.builtin.command: which docker
+  register: docker_check
+  changed_when: false
+  failed_when: false
+
+# only install from ubuntu repos if docker is missing, otherwise it clashes
+# with docker-ce / docker-compose-plugin from docker's own repo
 - name: Install docker
   ansible.builtin.apt:
     name:
@@ -6,6 +14,7 @@
     state: present
   become: true
   tags: [sudo]
+  when: docker_check.rc != 0
 
 - name: Start docker
   ansible.builtin.service:
