@@ -103,9 +103,14 @@
     state: directory
     mode: "0700"
 
+- name: Get minikube ip for the vault url
+  ansible.builtin.command: minikube ip
+  register: vault_ip
+  changed_when: false
+
 - name: Save jenkins approle ids (not in git)
   ansible.builtin.copy:
-    content: "{{ approle.stdout }}\nvault_url=http://{{ ansible_default_ipv4.address | default('localhost') }}:{{ vault_node_port }}\n"
+    content: "{{ approle.stdout }}\nvault_url=http://{{ vault_ip.stdout }}:{{ vault_node_port }}\n"
     dest: "{{ jenkins_approle_file }}"
     mode: "0600"
   no_log: true
