@@ -6,3 +6,6 @@ dockerhub_user: sahilakolte
 vault_node_port: 30820
 payments_replicas_min: 2
 payments_replicas_max: 8
+
+# ubuntu 26.04 uses sudo-rs by default which doesn't work with ansible's prompt
+ansible_become_exe: sudo.ws
