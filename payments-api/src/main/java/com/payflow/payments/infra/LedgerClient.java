@@ -37,6 +37,12 @@ public class LedgerClient {
                 .body(new ParameterizedTypeReference<>() {});
     }
 
+    public List<Map<String, Object>> transactions(List<String> references) {
+        return http.post().uri("/internal/transactions/lookup")
+                .contentType(MediaType.APPLICATION_JSON).body(references)
+                .retrieve().body(new ParameterizedTypeReference<>() {});
+    }
+
     // reference -> total amount, used by reconcile
     public List<Map<String, Object>> references() {
         return http.get().uri("/v1/references")

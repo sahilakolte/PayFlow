@@ -1,17 +1,41 @@
-# the elk / filebeat manifests and kibana dashboards are done by my teammate
-# in k8s/elk, this role just applies them if they are there
-- name: Check for elk manifests
-  ansible.builtin.stat:
-    path: "{{ elk_manifests }}"
-  register: elk_dir
+- name: Create temporary directory for observability resources
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: payflow-elk
+  register: elk_release
 
-- name: Apply elk stack
-  ansible.builtin.command: kubectl apply -f {{ elk_manifests }} --recursive
-  register: elk_apply
-  changed_when: "'created' in elk_apply.stdout or 'configured' in elk_apply.stdout"
-  when: elk_dir.stat.exists
+- name: Deploy PayFlow observability
+  block:
+    - name: Copy ELK manifests and Filebeat configuration
+      ansible.builtin.copy:
+        src: "{{ elk_manifests }}/"
+        dest: "{{ elk_release.path }}/manifests/"
+        mode: "0644"
 
-- name: Skip message
-  ansible.builtin.debug:
-    msg: "k8s/elk not found yet, skipping ELK"
-  when: not elk_dir.stat.exists
+    - name: Apply ELK and Filebeat resources
+      ansible.builtin.command: kubectl apply -k {{ elk_release.path }}/manifests
+      register: elk_apply
+      changed_when: "'created' in elk_apply.stdout or 'configured' in elk_apply.stdout"
+
+    - name: Wait for Kibana
+      ansible.builtin.command: kubectl -n payflow rollout status deploy/kibana --timeout=300s
+      changed_when: false
+
+    - name: Copy the saved objects and import scripts
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../observability/{{ item }}"
+        dest: "{{ elk_release.path }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - payflow-dashboards.ndjson
+        - import-dashboards.sh
+        - import-k8s-dashboards.sh
+
+    - name: Import the Kibana dashboards
+      ansible.builtin.command: sh {{ elk_release.path }}/import-k8s-dashboards.sh
+      changed_when: false
+  always:
+    - name: Remove temporary observability resources
+      ansible.builtin.file:
+        path: "{{ elk_release.path }}"
+        state: absent

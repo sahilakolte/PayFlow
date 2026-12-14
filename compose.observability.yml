@@ -1,0 +1,77 @@
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.4
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:${ELASTICSEARCH_PORT:-9200}:9200"
+    volumes:
+      - elasticdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=3s' >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.19.4
+    environment:
+      LS_JAVA_OPTS: -Xms256m -Xmx256m
+      PIPELINE_WORKERS: "1"
+      MONITORING_ENABLED: "false"
+    mem_limit: 850m
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${LOGSTASH_TEST_PORT:-5050}:5050"
+    volumes:
+      - ./k8s/elk/config/payflow.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+      - ./k8s/elk/config/sanitize.rb:/usr/share/logstash/payflow/sanitize.rb:ro
+      - ./k8s/elk/config/index-template.json:/usr/share/logstash/payflow/index-template.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9600/_node/stats/pipelines/main | grep -q 'ephemeral_id'"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.19.4
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      NODE_OPTIONS: --max-old-space-size=768
+      TELEMETRY_ENABLED: "false"
+    mem_limit: 1152m
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${KIBANA_PORT:-5601}:5601"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5601/api/status >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.19.4
+    user: root
+    environment:
+      PAYFLOW_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    mem_limit: 160m
+    depends_on:
+      logstash:
+        condition: service_healthy
+    volumes:
+      - "${DOCKER_CONTAINERS_DIR:-/var/lib/docker/containers}:/var/lib/docker/containers:ro"
+      - ./observability/filebeat-compose.yml:/usr/share/filebeat/filebeat.yml:ro
+      - filebeatdata:/usr/share/filebeat/data
+
+volumes:
+  elasticdata:
+  filebeatdata:

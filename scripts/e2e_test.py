@@ -14,6 +14,8 @@ import uuid
 PAYMENTS = os.environ.get("PAYMENTS_URL", "http://localhost:9080")
 LEDGER = os.environ.get("LEDGER_URL", "http://localhost:9081")
 WEBHOOKS = os.environ.get("WEBHOOKS_URL", "http://localhost:9082")
+DASHBOARD = os.environ.get("DASHBOARD_URL")
+EXPECT_RISK = os.environ.get("EXPECT_RISK") == "true"
 API_KEY = os.environ.get("MERCHANT_API_KEY", "sk_test_demo_key")
 
 failures = []
@@ -71,6 +73,9 @@ def main():
     s, p1, _ = call("POST", PAYMENTS + "/v1/payment_intents", body, key)
     check("payment succeeds", s == 200 and p1.get("status") == "succeeded", (s, p1))
     check("card number not returned", "4242424242424242" not in json.dumps(p1))
+    if EXPECT_RISK:
+        check("risk service scores a normal payment", p1.get("risk_verdict") == "allow" and p1.get("risk_score") == 0)
+
 
     s, p2, h = call("POST", PAYMENTS + "/v1/payment_intents", body, key)
     check("retry with same key returns same payment", s == 200 and p2.get("id") == p1.get("id"), (s, p2))
@@ -122,6 +127,24 @@ def main():
             break
         time.sleep(2)
     check("signed webhook was delivered", delivered)
+
+    if DASHBOARD:
+        s, version, _ = call("GET", DASHBOARD + "/version", auth=False)
+        check("dashboard proxies build version and time", s == 200 and version.get("version") and version.get("build_time"))
+        s, _, _ = call("GET", DASHBOARD + "/v1/webhook_attempts", auth=False)
+        check("dashboard requires merchant authentication", s == 401)
+        s, payments, _ = call("GET", DASHBOARD + "/v1/payment_intents")
+        check("dashboard lists merchant payment and idempotency key", s == 200 and any(
+            item["id"] == p1["id"] and item.get("idempotency_key") == key for item in payments.get("data", [])))
+        s, transactions, _ = call("GET", DASHBOARD + "/v1/payment_intents/" + m["id"] + "/ledger")
+        types = {transaction["type"] for transaction in transactions.get("data", [])}
+        check("dashboard exposes capture and refund ledger entries", s == 200 and types == {"capture", "refund"})
+        s, summary, _ = call("GET", DASHBOARD + "/v1/balance")
+        check("dashboard loads merchant balance", s == 200 and bool(summary.get("available")))
+        s, attempts, _ = call("GET", DASHBOARD + "/v1/webhook_attempts")
+        check("dashboard loads merchant webhook attempts", s == 200 and any(
+            item.get("merchant_id") == "mer_demo" and "dead_lettered" in item for item in attempts.get("data", [])))
+
 
     print()
     if failures:

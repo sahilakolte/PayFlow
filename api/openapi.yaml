@@ -1,0 +1,224 @@
+openapi: 3.0.3
+info:
+  title: PayFlow dashboard and risk APIs
+  version: 1.0.0
+servers:
+  - url: http://localhost:9080
+security:
+  - MerchantBearer: []
+paths:
+  /version:
+    get:
+      operationId: getVersion
+      security: []
+      responses:
+        '200':
+          description: Payments API build
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service, version, build_time]
+                properties:
+                  service: {type: string, example: payments-api}
+                  version: {type: string, example: demo-sha}
+                  build_time: {type: string, example: '2026-12-14T10:00:00Z'}
+  /v1/payment_intents:
+    get:
+      operationId: listPayments
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, default: 20}}
+        - {name: status, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Recent merchant payments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data]
+                properties:
+                  object: {type: string, enum: [list]}
+                  data: {type: array, items: {$ref: '#/components/schemas/Payment'}}
+        '401': {$ref: '#/components/responses/Error'}
+  /v1/payment_intents/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      operationId: getPayment
+      responses:
+        '200':
+          description: A payment owned by the authenticated merchant
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /v1/payment_intents/{id}/ledger:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      operationId: getPaymentLedger
+      responses:
+        '200':
+          description: Posted capture and refund transactions for this payment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data]
+                properties:
+                  object: {type: string, enum: [list]}
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [reference, entries]
+                      properties:
+                        reference: {type: string, example: 'pi_mock:capture'}
+                        type: {type: string, enum: [capture, refund]}
+                        currency: {type: string, example: inr}
+                        entries:
+                          type: array
+                          items:
+                            type: object
+                            required: [account, amount, currency, direction]
+                            properties:
+                              account: {type: string, example: 'merchant:mer_demo:balance'}
+                              amount: {type: integer, format: int64, example: 48422}
+                              currency: {type: string, example: inr}
+                              direction: {type: string, enum: [debit, credit], example: credit}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /v1/balance:
+    get:
+      operationId: getBalance
+      responses:
+        '200':
+          description: Merchant's available balance by currency
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account, available]
+                properties:
+                  object: {type: string, enum: [balance]}
+                  account: {type: string, example: 'merchant:mer_demo:balance'}
+                  available:
+                    type: array
+                    items:
+                      type: object
+                      required: [currency, amount]
+                      properties:
+                        currency: {type: string, example: inr}
+                        amount: {type: integer, format: int64, example: 48422}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /v1/webhook_attempts:
+    get:
+      operationId: listWebhookAttempts
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, default: 50}}
+      responses:
+        '200':
+          description: Webhook attempts scoped to the authenticated merchant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data]
+                properties:
+                  object: {type: string, enum: [list]}
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, event_id, event_type, attempt, success, dead_lettered]
+                      properties:
+                        id: {type: integer, example: 1}
+                        event_id: {type: string, example: evt_mock}
+                        event_type: {type: string, example: payment_intent.succeeded}
+                        attempt: {type: integer, example: 1}
+                        status_code: {type: integer, nullable: true, example: 200}
+                        success: {type: boolean, example: true}
+                        dead_lettered: {type: boolean, example: false}
+                        next_retry_at: {type: string, format: date-time, nullable: true}
+                        created_at: {type: string, format: date-time, example: '2026-12-14T10:02:00Z'}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /v1/score:
+    servers:
+      - url: http://risk-service:5000
+    post:
+      operationId: scorePayment
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payment_intent, merchant_id, amount, currency]
+              properties:
+                payment_intent: {type: string, example: pi_mock}
+                merchant_id: {type: string, example: mer_demo}
+                amount: {type: integer, minimum: 1, maximum: 99999999, example: 49900}
+                currency: {type: string, pattern: '^[A-Za-z]{3}$', example: inr}
+                card_country: {type: string, pattern: '^[A-Za-z]{2}$', nullable: true, example: IN}
+                ip_country: {type: string, pattern: '^[A-Za-z]{2}$', nullable: true}
+                merchant_country: {type: string, pattern: '^[A-Za-z]{2}$', nullable: true}
+      responses:
+        '200':
+          description: Fraud screening result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verdict, score, reasons]
+                properties:
+                  verdict: {type: string, enum: [allow, review, block], example: allow}
+                  score: {type: integer, minimum: 0, maximum: 100, example: 0}
+                  reasons: {type: array, items: {type: string}, example: []}
+        '422': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    MerchantBearer: {type: http, scheme: bearer}
+  parameters:
+    PaymentId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, example: pi_mock}
+  schemas:
+    Payment:
+      type: object
+      required: [id, amount, currency, status, created]
+      properties:
+        id: {type: string, example: pi_mock}
+        object: {type: string, example: payment_intent}
+        amount: {type: integer, format: int64, example: 49900}
+        amount_captured: {type: integer, format: int64, example: 49900}
+        amount_refunded: {type: integer, format: int64, example: 0}
+        currency: {type: string, example: inr}
+        status: {type: string, example: succeeded}
+        created: {type: integer, format: int64, example: 1797242400}
+        idempotency_key: {type: string, example: order-demo-1}
+        risk_verdict: {type: string, example: allow}
+        decline_code: {type: string, nullable: true}
+  responses:
+    Error:
+      description: PayFlow error
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [type, code, message]
+                properties:
+                  type: {type: string, example: invalid_request_error}
+                  code: {type: string, example: parameter_invalid}
+                  message: {type: string, example: Invalid request}

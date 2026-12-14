@@ -41,6 +41,11 @@ public class LedgerRepository {
         return l.isEmpty() ? Optional.empty() : Optional.of(l.get(0));
     }
 
+    public List<Model.Transaction> findByReferences(List<String> references) {
+        String placeholders = String.join(", ", java.util.Collections.nCopies(references.size(), "?"));
+        return load("where t.reference in (" + placeholders + ")", references.toArray());
+    }
+
     public List<Model.Transaction> recent(String account, int limit) {
         if (account == null) {
             return load("where t.id in (select id from ledger_transactions order by id desc limit ?)", limit);

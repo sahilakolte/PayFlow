@@ -3,3 +3,4 @@
   hosts: payflow
   roles:
     - payflow-deploy
+    - elk

@@ -4,4 +4,6 @@ app_deployments:
   - ledger-service
   - payments-api
   - webhook-dispatcher
+  - risk-service
+  - merchant-dashboard
 rollout_timeout: 300s

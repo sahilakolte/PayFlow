@@ -1,0 +1,28 @@
+filebeat.inputs:
+  - type: filestream
+    id: payflow-kubernetes
+    prospector.scanner.symlinks: true
+    paths: [/var/log/containers/*_payflow_*.log]
+    parsers:
+      - container:
+          format: auto
+    processors:
+      - add_kubernetes_metadata:
+          host: ${NODE_NAME}
+          add_resource_metadata:
+            namespace:
+              enabled: false
+            node:
+              enabled: false
+          matchers:
+            - logs_path:
+                logs_path: /var/log/containers/
+      - drop_event:
+          when:
+            not:
+              regexp:
+                message: '"service"\s*:\s*"(payments-api|ledger-service|webhook-dispatcher|risk-service)"'
+
+output.logstash:
+  hosts: ["logstash:5044"]
+logging.level: warning

@@ -11,13 +11,6 @@ spec:
     - host: payflow.local
       http:
         paths:
-          - path: /v1/webhook_attempts
-            pathType: Prefix
-            backend:
-              service:
-                name: webhook-dispatcher
-                port:
-                  number: 80
           - path: /mock-merchant
             pathType: Prefix
             backend:
@@ -39,4 +32,10 @@ spec:
                 name: payments-api
                 port:
                   number: 80
-          # merchant-dashboard (react) is added by the dashboard manifests
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: merchant-dashboard
+                port:
+                  number: 80

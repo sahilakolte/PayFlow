@@ -61,6 +61,10 @@ public class LedgerService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such transaction"));
     }
 
+    public List<Model.Transaction> findByReferences(List<String> references) {
+        return repo.findByReferences(references);
+    }
+
     public List<Model.Transaction> recent(String account, int limit) {
         return repo.recent(account, Math.min(Math.max(limit, 1), 200));
     }

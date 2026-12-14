@@ -17,7 +17,7 @@ public final class Views {
     public record PaymentView(String id, String object, long amount, long amountCaptured, long amountRefunded,
                               String currency, String status, String captureMethod, String description,
                               String customerEmail, CardView card, String declineCode, String riskVerdict,
-                              Integer riskScore, long created) {
+                              Integer riskScore, long created, String idempotencyKey) {
 
         public static PaymentView of(PaymentIntent p) {
             CardView card = p.getCardLast4() == null ? null
@@ -25,7 +25,7 @@ public final class Views {
             return new PaymentView(p.getId(), "payment_intent", p.getAmount(), p.getAmountCaptured(),
                     p.getAmountRefunded(), p.getCurrency(), p.getStatus(), p.getCaptureMethod(),
                     p.getDescription(), p.getCustomerEmail(), card, p.getDeclineCode(), p.getRiskVerdict(),
-                    p.getRiskScore(), p.getCreatedAt().toEpochSecond());
+                    p.getRiskScore(), p.getCreatedAt().toEpochSecond(), p.getIdempotencyKey());
         }
     }
 

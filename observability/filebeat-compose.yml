@@ -1,0 +1,29 @@
+filebeat.inputs:
+  - type: filestream
+    id: payflow-compose
+    prospector.scanner.check_interval: 3s
+    paths: [/var/lib/docker/containers/*/*-json.log]
+    parsers:
+      - ndjson:
+          target: docker
+          expand_keys: true
+          message_key: log
+    processors:
+      - drop_event:
+          when:
+            not:
+              and:
+                - equals:
+                    docker.attrs.com.docker.compose.project: ${PAYFLOW_COMPOSE_PROJECT}
+                - regexp:
+                    docker.log: '"service"\s*:\s*"(payments-api|ledger-service|webhook-dispatcher|risk-service)"'
+      - rename:
+          fields:
+            - from: docker.log
+              to: message
+      - drop_fields:
+          fields: [docker]
+
+output.logstash:
+  hosts: ["logstash:5044"]
+logging.level: warning

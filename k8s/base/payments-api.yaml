@@ -57,8 +57,10 @@ spec:
               value: rabbitmq
             - name: LEDGER_URL
               value: http://ledger-service
+            - name: WEBHOOK_SERVICE_URL
+              value: http://webhook-dispatcher
             - name: RISK_ENABLED
-              value: "false"
+              value: "true"
             - name: RISK_URL
               value: http://risk-service
             - name: MERCHANT_WEBHOOK_URL
@@ -72,7 +74,8 @@ spec:
               value: "-XX:MaxRAMPercentage=75 -XX:TieredStopAtLevel=1"
           resources:
             requests:
-              cpu: 250m
+              # Calibrated for the laptop demo at 80 test intents per second.
+              cpu: 100m
               memory: 384Mi
             limits:
               cpu: "1"

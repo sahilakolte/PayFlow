@@ -20,6 +20,12 @@ pipeline {
         VAULT_ADDR  = "http://${MINIKUBE_IP}:30820"
         DOCKERHUB_USER = 'sahilakolte'
         COMPOSE_PROJECT_NAME = 'payflow-ci'
+        COMPOSE_FILE = 'docker-compose.yml:compose.observability.yml'
+        RISK_ENABLED = 'true'
+        DASHBOARD_PORT = '19300'
+        ELASTICSEARCH_PORT = '19200'
+        KIBANA_PORT = '19561'
+        LOGSTASH_TEST_PORT = '19550'
         // different host ports so CI doesn't clash with a local compose stack
         PAYMENTS_PORT = '19180'
         LEDGER_PORT   = '19181'
@@ -49,11 +55,34 @@ pipeline {
                 stage('webhook-dispatcher') {
                     steps { dir('webhook-dispatcher') { sh 'mvn -B verify' } }
                 }
+                stage('risk-service') {
+                    steps {
+                        sh """
+                            mkdir -p risk-service/reports
+                            docker build --target test -t payflow-risk-check:${TAG} risk-service
+                            docker run --rm --user \$(id -u):\$(id -g) -e COVERAGE_FILE=/reports/.coverage \
+                                -v "\$WORKSPACE/risk-service/reports:/reports" payflow-risk-check:${TAG} \
+                                -p no:cacheprovider --junitxml=/reports/junit.xml --cov=app --cov=scoring \
+                                --cov-report=term-missing --cov-report=xml:/reports/cobertura.xml
+                        """
+                    }
+                }
+                stage('merchant-dashboard') {
+                    steps {
+                        sh """
+                            mkdir -p merchant-dashboard/reports
+                            docker build --target test -t payflow-dashboard-check:${TAG} merchant-dashboard
+                            docker run --rm \
+                                -v "\$WORKSPACE/merchant-dashboard/reports:/reports" payflow-dashboard-check:${TAG} \
+                                npm test -- --reporter=junit --outputFile=/reports/junit.xml
+                        """
+                    }
+                }
             }
             post {
                 always {
-                    junit testResults: '*/target/surefire-reports/*.xml', allowEmptyResults: true
-                    archiveArtifacts artifacts: '*/target/site/jacoco/**', allowEmptyArchive: true
+                    junit testResults: '*/target/surefire-reports/*.xml, */reports/junit.xml', allowEmptyResults: true
+                    archiveArtifacts artifacts: '*/target/site/jacoco/**, risk-service/reports/cobertura.xml', allowEmptyArchive: true
                 }
             }
         }
@@ -61,14 +90,6 @@ pipeline {
         stage('Build images') {
             steps {
                 sh 'docker compose build'
-                script {
-                    // risk-service and dashboard come from my teammate, build them once they exist
-                    for (svc in ['risk-service', 'merchant-dashboard']) {
-                        if (fileExists("${svc}/Dockerfile")) {
-                            sh "docker build -t ${DOCKERHUB_USER}/payflow-${svc}:${TAG} -t ${DOCKERHUB_USER}/payflow-${svc}:latest ${svc}"
-                        }
-                    }
-                }
             }
         }
 
@@ -79,7 +100,11 @@ pipeline {
                     PAYMENTS_URL=http://localhost:$PAYMENTS_PORT \
                     LEDGER_URL=http://localhost:$LEDGER_PORT \
                     WEBHOOKS_URL=http://localhost:$WEBHOOKS_PORT \
+                    DASHBOARD_URL=http://localhost:$DASHBOARD_PORT EXPECT_RISK=true \
                     python3 scripts/e2e_test.py
+                    python3 tests/observability/check_live_logs.py --elasticsearch http://127.0.0.1:$ELASTICSEARCH_PORT
+                    python3 tests/observability/test_leak_guard.py --elasticsearch http://127.0.0.1:$ELASTICSEARCH_PORT --logstash-port "$LOGSTASH_TEST_PORT"
+                    KIBANA_URL=http://127.0.0.1:$KIBANA_PORT sh observability/import-dashboards.sh
                 '''
                 sh 'python3 scripts/ledger_gate.py --payments-url http://localhost:$PAYMENTS_PORT --ledger-url http://localhost:$LEDGER_PORT --timeout 60'
             }

@@ -1,9 +1,12 @@
 package com.payflow.ledger;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@Validated
 public class LedgerController {
 
     private final LedgerService ledger;
@@ -41,6 +45,12 @@ public class LedgerController {
     @GetMapping("/v1/transactions/{reference}")
     public Model.Transaction get(@PathVariable String reference) {
         return ledger.get(reference);
+    }
+
+    @PostMapping("/internal/transactions/lookup")
+    public List<Model.Transaction> lookup(
+            @RequestBody @Size(min = 1, max = 1000) List<@NotBlank @Size(max = 100) String> references) {
+        return ledger.findByReferences(references);
     }
 
     @GetMapping("/v1/accounts")

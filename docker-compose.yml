@@ -9,6 +9,13 @@ x-java-env: &java-env
   RABBIT_USER: ${RABBIT_USER:-payflow}
   RABBIT_PASSWORD: ${RABBIT_PASSWORD:-payflow}
 
+x-payflow-logging: &payflow-logging
+  driver: json-file
+  options:
+    labels: com.docker.compose.project
+    max-size: 10m
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -43,6 +50,7 @@ services:
       retries: 10
 
   ledger-service:
+    logging: *payflow-logging
     image: ${DOCKERHUB_USER:-sahilakolte}/payflow-ledger-service:${TAG:-latest}
     build:
       context: ./ledger-service
@@ -58,6 +66,7 @@ services:
         condition: service_healthy
 
   payments-api:
+    logging: *payflow-logging
     image: ${DOCKERHUB_USER:-sahilakolte}/payflow-payments-api:${TAG:-latest}
     build:
       context: ./payments-api
@@ -68,6 +77,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/payments
       REDIS_HOST: redis
       LEDGER_URL: http://ledger-service:8081
+      WEBHOOK_SERVICE_URL: http://webhook-dispatcher:8082
       RISK_ENABLED: ${RISK_ENABLED:-false}
       RISK_URL: http://risk-service:5000
       MERCHANT_API_KEY: ${MERCHANT_API_KEY:-sk_test_demo_key}
@@ -84,8 +94,38 @@ services:
         condition: service_healthy
       ledger-service:
         condition: service_healthy
+      risk-service:
+        condition: service_healthy
+
+  merchant-dashboard:
+    image: ${DOCKERHUB_USER:-sahilakolte}/payflow-merchant-dashboard:${TAG:-latest}
+    build:
+      context: ./merchant-dashboard
+    environment:
+      PAYMENTS_UPSTREAM: payments-api:8080
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-3000}:8080"
+    depends_on:
+      payments-api:
+        condition: service_healthy
+
+  risk-service:
+    logging: *payflow-logging
+    image: ${DOCKERHUB_USER:-sahilakolte}/payflow-risk-service:${TAG:-latest}
+    build:
+      context: ./risk-service
+      args:
+        APP_VERSION: ${TAG:-dev}
+    environment:
+      RISK_MERCHANT_COUNTRY: ${RISK_MERCHANT_COUNTRY:-IN}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   webhook-dispatcher:
+    logging: *payflow-logging
     image: ${DOCKERHUB_USER:-sahilakolte}/payflow-webhook-dispatcher:${TAG:-latest}
     build:
       context: ./webhook-dispatcher

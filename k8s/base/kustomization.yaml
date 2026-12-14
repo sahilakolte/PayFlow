@@ -9,6 +9,8 @@ resources:
   - ledger-service.yaml
   - payments-api.yaml
   - webhook-dispatcher.yaml
+  - risk-service.yaml
+  - merchant-dashboard.yaml
   - ingress.yaml
 # ansible replaces newTag with the git sha on deploy
 images:
@@ -17,4 +19,8 @@ images:
   - name: sahilakolte/payflow-ledger-service
     newTag: latest
   - name: sahilakolte/payflow-webhook-dispatcher
+    newTag: latest
+  - name: sahilakolte/payflow-risk-service
+    newTag: latest
+  - name: sahilakolte/payflow-merchant-dashboard
     newTag: latest

@@ -1,0 +1,39 @@
+{
+  "index_patterns": ["payflow-logs-*"],
+  "settings": {"number_of_shards": 1, "number_of_replicas": 0},
+  "mappings": {
+    "dynamic": false,
+    "properties": {
+      "@timestamp": {"type": "date"},
+      "timestamp": {"type": "date"},
+      "service": {"type": "keyword"},
+      "level": {"type": "keyword"},
+      "event": {"type": "keyword"},
+      "request_id": {"type": "keyword"},
+      "merchant_id": {"type": "keyword"},
+      "idempotency_key": {"type": "keyword"},
+      "status": {"type": "integer"},
+      "latency_ms": {"type": "long"},
+      "decline_reason": {"type": "keyword"},
+      "risk_verdict": {"type": "keyword"},
+      "version": {"type": "keyword"},
+      "message": {"type": "text"},
+      "http_method": {"type": "keyword"},
+      "path": {"type": "keyword"},
+      "outcome": {"type": "keyword"},
+      "attempt": {"type": "integer"},
+      "retry_in_ms": {"type": "long"},
+      "event_type": {"type": "keyword"},
+      "replayed": {"type": "boolean"},
+      "payment_intent": {"type": "keyword"},
+      "kubernetes": {
+        "properties": {
+          "namespace": {"type": "keyword"},
+          "pod": {"type": "keyword"},
+          "container": {"type": "keyword"},
+          "node": {"type": "keyword"}
+        }
+      }
+    }
+  }
+}

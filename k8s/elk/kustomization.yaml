@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: payflow
+resources:
+  - namespace.yaml
+  - elasticsearch.yaml
+  - logstash.yaml
+  - kibana.yaml
+  - filebeat.yaml
+configMapGenerator:
+  - name: payflow-logstash
+    files:
+      - config/payflow.conf
+      - config/sanitize.rb
+      - config/index-template.json
+  - name: payflow-filebeat
+    files:
+      - config/filebeat.yml

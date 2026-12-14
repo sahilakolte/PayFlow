@@ -1,0 +1,61 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  background: #f1f4f7;
+  color: #14293e;
+  font-size: 15px;
+  line-height: 1.5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #126359; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #d18a27; outline-offset: 3px; }
+header { background: #12263b; color: #fff; padding: 0 clamp(1rem, 4vw, 4rem); }
+.masthead, nav, main { max-width: 1280px; margin: 0 auto; }
+.masthead { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4.75rem; border-bottom: 1px solid #365069; }
+.brand { color: #fff; font-weight: 750; letter-spacing: -.045em; font-size: 1.6rem; text-decoration: none; }
+.brand span { color: #8be0c6; }
+.build { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; color: #d1dce6; font-size: .82rem; }
+.build time { color: #b3c5d6; }
+.signal { width: .46rem; height: .46rem; background: #8be0c6; border-radius: 50%; }
+nav { display: flex; gap: 1.75rem; }
+nav a { color: #d6e1ed; text-decoration: none; padding: .8rem 0 .7rem; border-bottom: 3px solid transparent; }
+nav a[aria-current], nav a:hover { color: #fff; border-bottom-color: #8be0c6; }
+main { padding: clamp(1.2rem, 4vw, 3.4rem) clamp(1rem, 4vw, 3rem); }
+.page-head { display: flex; justify-content: space-between; align-items: end; gap: 1.25rem; margin-bottom: 1.4rem; flex-wrap: wrap; }
+h1 { margin: 0; font-size: clamp(2rem, 4vw, 3rem); line-height: 1; font-weight: 720; letter-spacing: -.055em; }
+h2 { margin: 1.4rem 0 .8rem; font-size: 1.23rem; letter-spacing: -.035em; }
+.connection { display: grid; gap: .25rem; max-width: 100%; }
+.connection label { color: #4a6075; font-size: .8rem; font-weight: 650; }
+.key-field { display: flex; flex-wrap: wrap; gap: .35rem; }
+input { height: 2.45rem; min-width: 8rem; max-width: 100%; width: 11.5rem; background: #fff; color: #14293e; border: 1px solid #a7b7c7; border-radius: .4rem; padding: .45rem .65rem; }
+button { background: #126359; border: 1px solid #126359; color: #fff; border-radius: .4rem; padding: .43rem .72rem; font-weight: 650; }
+button:hover { background: #0d4c44; }
+button.secondary { color: #23544d; background: transparent; }
+.notice, .table-wrap, .detail, .balance { background: #fff; border: 1px solid #d7e0e8; border-radius: .6rem; }
+.notice { padding: 1.2rem; color: #4a6075; margin: 0; }
+.notice--error { border-color: #e4bead; color: #873516; }
+.notice--error p { margin: 0 0 .65rem; }
+.table-wrap { overflow: auto; }
+table { border-collapse: collapse; width: 100%; text-align: left; white-space: nowrap; }
+th, td { padding: .75rem .9rem; border-bottom: 1px solid #e5ebf0; }
+th { background: #edf3f6; color: #4a6075; font-size: .81rem; font-weight: 650; }
+tr:last-child td { border-bottom: 0; }
+td small { display: block; color: #536a7f; }
+.mono { font-family: ui-monospace, monospace; font-size: .86em; overflow-wrap: anywhere; }
+.amount, .total { font-variant-numeric: tabular-nums; font-weight: 700; }
+.badge { display: inline-flex; border-radius: 1rem; padding: .13rem .6rem; background: #e8eef4; color: #263e54; font-size: .82rem; font-weight: 660; }
+.badge--succeeded, .badge--delivered { background: #d9f0e7; color: #175b4a; }
+.badge--failed, .badge--dead_lettered, .badge--canceled { background: #f8e3dd; color: #8b3320; }
+.badge--requires_capture, .badge--retry { background: #f7ebca; color: #735022; }
+.back { display: inline-block; margin-bottom: .65rem; }
+.detail { padding: 1.15rem; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: .65rem; }
+.detail p, .balance p { margin: 0; color: #4a6075; }
+.total { font-size: clamp(1.4rem, 4vw, 2.15rem); letter-spacing: -.045em; }
+dl { display: flex; flex-wrap: wrap; gap: 1rem 2rem; grid-column: 1 / -1; margin: .4rem 0 0; }
+dt { font-size: .82rem; color: #4a6075; }
+dd { margin: 0; }
+.balance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .85rem; }
+.balance { padding: 1.15rem; }
+.balance h2 { margin: 0; font-size: .92rem; color: #4a6075; }

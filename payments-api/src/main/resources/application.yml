@@ -53,6 +53,7 @@ info:
 
 payflow:
   ledger-url: ${LEDGER_URL:http://localhost:8081}
+  webhook-service-url: ${WEBHOOK_SERVICE_URL:http://localhost:8082}
   risk:
     enabled: ${RISK_ENABLED:false}
     url: ${RISK_URL:http://localhost:5000}

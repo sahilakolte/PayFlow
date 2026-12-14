@@ -29,7 +29,8 @@ public class AttemptRepository {
 
     public List<Map<String, Object>> list(String merchantId, String eventId, int limit) {
         StringBuilder sql = new StringBuilder("select id, event_id, event_type, merchant_id, url, attempt, status_code, "
-                + "success, error, duration_ms, next_retry_at, created_at from webhook_attempts where 1=1");
+                + "success, (not success and next_retry_at is null) as dead_lettered, "
+                + "error, duration_ms, next_retry_at, created_at from webhook_attempts where 1=1");
         List<Object> args = new ArrayList<>();
         if (merchantId != null) {
             sql.append(" and merchant_id = ?");
