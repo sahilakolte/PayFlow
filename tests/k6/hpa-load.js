@@ -23,7 +23,7 @@ export const options = {
       stages: [
         { target: Math.ceil(peakRate / 2), duration: '45s' },
         { target: peakRate, duration: '45s' },
-        { target: peakRate, duration: __ENV.HOLD || '3m' },
+        { target: peakRate, duration: __ENV.HOLD || '60s' },
         { target: 0, duration: '30s' },
       ],
     },

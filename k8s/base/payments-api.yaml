@@ -134,6 +134,12 @@ spec:
           type: Utilization
           averageUtilization: 60
   behavior:
+    scaleUp:
+      # Stagger JVM startup on the shared Minikube node.
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 180
     scaleDown:
       stabilizationWindowSeconds: 120
 ---
