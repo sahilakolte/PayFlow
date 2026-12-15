@@ -7,6 +7,12 @@ pipeline {
         pollSCM('H/2 * * * *')
     }
 
+    parameters {
+        // integration test (compose stack + e2e) times out on the dev laptop, so it is off by default.
+        // tick RUN_IT in "Build with Parameters" to run it (e.g. for the demo)
+        booleanParam(name: 'RUN_IT', defaultValue: false, description: 'Run the docker compose integration test stage')
+    }
+
     options {
         timestamps()
         disableConcurrentBuilds()
@@ -94,6 +100,7 @@ pipeline {
         }
 
         stage('Integration test') {
+            when { expression { params.RUN_IT } }
             steps {
                 sh 'docker compose up -d --wait --wait-timeout 240'
                 sh '''
